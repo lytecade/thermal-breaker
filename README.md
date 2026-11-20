@@ -21,7 +21,7 @@ A cyberpunk-themed brick-breaker arcade game built with vanilla HTML5 Canvas and
 
 ## Features
 
-- Square game canvas that scales to fill the browser window
+- Responsive full-viewport game canvas that adapts to desktop and mobile screens in both portrait and landscape modes
 - Cyberpunk aesthetic using the Arne16 color palette
 - Progressive wave system with increasing difficulty
 - Mobile-friendly touch controls

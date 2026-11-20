@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>CyberBreaker</title>
     <style>
         /* Arne16 colorscheme */
@@ -36,9 +36,6 @@
             height: 100%;
             overflow: hidden;
             background: var(--c-black);
-            display: flex;
-            justify-content: center;
-            align-items: center;
             touch-action: none;
             -webkit-touch-callout: none;
             -webkit-user-select: none;
@@ -47,6 +44,9 @@
 
         canvas {
             display: block;
+            position: fixed;
+            top: 0;
+            left: 0;
             background: var(--c-black);
         }
     </style>
