@@ -1,4 +1,4 @@
-# CyberBreaker
+# Thermal Breaker
 
 A cyberpunk-themed brick-breaker arcade game built with vanilla HTML5 Canvas and JavaScript.
 

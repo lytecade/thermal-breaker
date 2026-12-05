@@ -1,5 +1,5 @@
 /**
- * CyberBreaker - A Cyberpunk Brick Breaker Game
+ * Thermal Breaker - A Cyberpunk Brick Breaker Game
  * Built with vanilla HTML5 Canvas, no external libraries.
  * Arne16 colorscheme used throughout.
  */
@@ -66,7 +66,7 @@
     let score = 0;
     let lives = TOTAL_LIVES;
     let wave = 1;
-    let highScore = parseInt(localStorage.getItem('cyberBreakerHighScore'), 10) || 0;
+    let highScore = parseInt(localStorage.getItem('thermalBreakerHighScore'), 10) || 0;
 
     // Paddle
     let paddle = { x: 0 };
@@ -942,7 +942,7 @@
                         if (lives <= 0) {
                             if (score > highScore) {
                                 highScore = score;
-                                localStorage.setItem('cyberBreakerHighScore', highScore);
+                                localStorage.setItem('thermalBreakerHighScore', highScore);
                             }
                             gameState = STATE.GAME_OVER;
                             return;
@@ -1327,7 +1327,7 @@
         // Responsive typography sizes
         const titlePref = clamp(Math.round(minDim * 0.115), 28, 84);
         const titleSize = Math.min(
-            fitFontSize('CYBER', titlePref, maxTextW, 20, true),
+            fitFontSize('THERMAL', titlePref, maxTextW, 20, true),
             fitFontSize('BREAKER', titlePref, maxTextW, 20, true)
         );
         const subText = '[ BREAK THE GRID ]';
@@ -1372,16 +1372,16 @@
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
-        // Title "CYBER" with layered glow
+        // Title "THERMAL" with layered glow
         ctx.font = 'bold ' + titleSize + 'px monospace';
         for (let i = 4; i >= 1; i--) {
             ctx.globalAlpha = 0.06 / i;
             ctx.fillStyle = C.LIGHT_BLUE;
-            ctx.fillText('CYBER', w / 2 + glitchOffsetX + (Math.random() - 0.5) * i * 2, cyberY + glitchOffsetY + (Math.random() - 0.5) * i);
+            ctx.fillText('THERMAL', w / 2 + glitchOffsetX + (Math.random() - 0.5) * i * 2, cyberY + glitchOffsetY + (Math.random() - 0.5) * i);
         }
         ctx.globalAlpha = 1.0;
         ctx.fillStyle = C.LIGHT_CYAN;
-        ctx.fillText('CYBER', w / 2 + glitchOffsetX, cyberY + glitchOffsetY);
+        ctx.fillText('THERMAL', w / 2 + glitchOffsetX, cyberY + glitchOffsetY);
 
         // Title "BREAKER" with layered glow
         ctx.font = 'bold ' + titleSize + 'px monospace';
@@ -1599,7 +1599,7 @@
     // ============================================================
     // READ-ONLY DIAGNOSTIC HOOK FOR AUTOMATED VERIFICATION
     // ============================================================
-    window.__CYBER_BREAKER__ = {
+    window.__THERMAL_BREAKER__ = {
         getState() {
             let minX = Infinity;
             let maxX = -Infinity;
