@@ -1,29 +1,46 @@
 # Thermal Breaker
 
-A cyberpunk-themed brick-breaker arcade game built with vanilla HTML5 Canvas and JavaScript.
+A neon arcade brick-breaker game built with HTML5 Canvas and vanilla JavaScript using the Arne16 color palette.
 
-## Gameplay
+## Overview
 
-- **Launch the ball** by clicking, tapping, or pressing Enter.
-- **Move the paddle** by dragging (mouse/touch) or using the left/right arrow keys.
-- Break all blocks to advance to the next wave.
-- You have **5 lives** — don't let the ball drop!
-- Score increases with each block destroyed and each wave cleared.
-- A **high score** is displayed when all lives are lost.
+Thermal Breaker challenges you to clear escalating waves of neon bricks with 5 lives and an energy ball whose speed ramps with each wave. Later waves introduce gaps and 2-HP armored bricks, while lucky brick breaks activate a temporary **Overdrive** powerup that doubles points, boosts ball speed, and saves a life if the ball slips past your paddle.
 
-## Controls
+The game pre-renders off-screen HiDPI sprites for crisp performance across desktop and mobile viewports in both portrait and landscape orientations. All sound effects are synthesized locally with the Web Audio API (zero external libraries or audio assets), and high scores persist in your browser's `localStorage`.
 
-| Action | Keyboard | Touch / Mouse |
-|---|---|---|
-| Move paddle | ← / → arrows | Drag on screen |
-| Launch ball | Enter | Click / Tap |
-| Start game | Any key | Click / Tap |
+### Key Features
 
-## Features
+- **Progressive wave system**: Increasing rows, gap patterns starting Wave 3, and cracked 2-HP armored bricks starting Wave 5.
+- **Reliable circle-vs-AABB physics**: Sub-stepped closest-hit brick collision with positional separation, directional reflections, paddle edge-angle control, minimum vertical speed enforcement, and under-paddle scoop prevention.
+- **Overdrive powerup**: Rare 30-second powerup granting `2×` brick points, increased speed, and a single bottom-edge life-save shield.
+- **Live high-score tracking**: Saves high scores safely in `localStorage` as they are achieved, with a true new-record indicator on Game Over.
+- **Self-contained Web Audio SFX**: Synthesized start cue, ball launch whoosh, edge-pitched paddle bounce, wall tick, metallic armored-brick clang, row-and-combo-escalating brick shatter, powerup activate/save/expire cues, wave clear fanfare, life lost alarm, and game-over/new-high-score fanfares, with a persisted mute toggle.
+- **Zero external dependencies**: Pure HTML5, CSS, and vanilla JavaScript with an inline SVG favicon.
 
-- Responsive full-viewport game canvas that adapts to desktop and mobile screens in both portrait and landscape modes
-- Cyberpunk aesthetic using the Arne16 color palette
-- Progressive wave system with increasing difficulty
-- Mobile-friendly touch controls
-- No external dependencies — pure HTML5 + JS
+## File Structure
 
+```text
+thermal-breaker/
+├── index.html   # Full-viewport HTML5 shell, inline SVG favicon, and palette styles
+├── game.js      # Off-screen sprite cache, collision physics, waves, rendering, input, and Web Audio SFX
+├── .gitignore   # Git ignore rules for local tooling and test artifacts
+└── README.md    # Project documentation
+```
+
+## How to Play
+
+1. Open `index.html` in any modern web browser (or serve the directory locally via HTTP).
+2. Press a non-modifier action key, click, or tap on the title screen to start.
+3. Launch the energy ball with **Enter**, **Space**, or a click/tap.
+4. Move the paddle with **← / →** (or **A / D**) or by dragging with your mouse or finger to keep the ball in play.
+5. Shatter every brick to earn a wave-clear bonus and advance to the next wave. You have 5 lives per run.
+6. Toggle audio at any time with **M** or the HUD mute button.
+
+### Controls
+
+| Action | Keyboard | Mouse / Touch |
+| --- | --- | --- |
+| Start / Restart | Action key (`Enter` / `Space`) | Click / Tap |
+| Move paddle | `←` / `→` or `A` / `D` | Click & drag / Touch drag |
+| Launch ball | `Enter` or `Space` | Click / Tap |
+| Mute / Unmute SFX | `M` | HUD Mute pill |
