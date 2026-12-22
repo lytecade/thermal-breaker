@@ -58,6 +58,290 @@
     let brickMetrics = null;
 
     // ============================================================
+    // SAFE STORAGE HELPERS
+    // ============================================================
+    function readStorage(key, fallback) {
+        try {
+            const val = window.localStorage.getItem(key);
+            return val === null ? fallback : val;
+        } catch (err) {
+            return fallback;
+        }
+    }
+
+    function writeStorage(key, value) {
+        try {
+            window.localStorage.setItem(key, String(value));
+            return true;
+        } catch (err) {
+            return false;
+        }
+    }
+
+    // ============================================================
+    // CUSTOM WEB AUDIO SFX ENGINE (self-contained, zero assets)
+    // ============================================================
+    const STORAGE_KEY_HIGH_SCORE = 'thermalBreakerHighScore';
+    const STORAGE_KEY_MUTED = 'thermalBreakerMuted';
+    const GAME_OVER_COOLDOWN_MS = 450;
+    const MAX_PARTICLES = 350;
+
+    const sfx = (function () {
+        let audioCtx = null;
+        let masterGain = null;
+        let compressor = null;
+        let noiseBuffer = null;
+        let muted = readStorage(STORAGE_KEY_MUTED, '0') === '1';
+        let lastEvent = null;
+        const counts = Object.create(null);
+        const lastPlayTime = Object.create(null);
+
+        function recordEvent(name) {
+            lastEvent = name;
+            counts[name] = (counts[name] || 0) + 1;
+        }
+
+        function canPlay(name, cooldownMs) {
+            const now = performance.now();
+            const prev = lastPlayTime[name] || 0;
+            if (now - prev < cooldownMs) return false;
+            lastPlayTime[name] = now;
+            return true;
+        }
+
+        function ensureContext() {
+            if (audioCtx) return audioCtx;
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            try {
+                audioCtx = new AudioCtx();
+                masterGain = audioCtx.createGain();
+                masterGain.gain.value = muted ? 0 : 0.65;
+
+                compressor = audioCtx.createDynamicsCompressor();
+                compressor.threshold.value = -14;
+                compressor.knee.value = 18;
+                compressor.ratio.value = 6;
+                compressor.attack.value = 0.003;
+                compressor.release.value = 0.12;
+
+                masterGain.connect(compressor);
+                compressor.connect(audioCtx.destination);
+
+                // Reusable 0.25s white noise buffer
+                const sampleRate = audioCtx.sampleRate || 44100;
+                const length = Math.max(1, Math.floor(sampleRate * 0.25));
+                noiseBuffer = audioCtx.createBuffer(1, length, sampleRate);
+                const data = noiseBuffer.getChannelData(0);
+                for (let i = 0; i < length; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+            } catch (err) {
+                audioCtx = null;
+                return null;
+            }
+            return audioCtx;
+        }
+
+        function unlock() {
+            const c = ensureContext();
+            if (!c) return;
+            if (c.state === 'suspended') {
+                const res = c.resume();
+                if (res && typeof res.catch === 'function') {
+                    res.catch(() => {});
+                }
+            }
+        }
+
+        function ready() {
+            if (muted) return null;
+            const c = ensureContext();
+            if (!c || c.state !== 'running') return null;
+            return c;
+        }
+
+        function playTone(type, freqStart, freqEnd, duration, volume, delay, filterFreq) {
+            const c = ready();
+            if (!c) return;
+            const t0 = c.currentTime + (delay || 0);
+            const t1 = t0 + duration;
+
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(Math.max(20, freqStart), t0);
+            if (freqEnd !== freqStart) {
+                osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t1);
+            }
+
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.linearRampToValueAtTime(volume, t0 + Math.min(0.008, duration * 0.25));
+            gain.gain.exponentialRampToValueAtTime(0.0001, t1);
+
+            let lastNode = osc;
+            if (filterFreq) {
+                const filter = c.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(filterFreq, t0);
+                lastNode.connect(filter);
+                lastNode = filter;
+            }
+
+            lastNode.connect(gain);
+            gain.connect(masterGain);
+
+            osc.start(t0);
+            osc.stop(t1 + 0.01);
+        }
+
+        function playNoise(duration, volume, filterType, filterFreq, delay) {
+            const c = ready();
+            if (!c || !noiseBuffer) return;
+            const t0 = c.currentTime + (delay || 0);
+            const t1 = t0 + duration;
+
+            const src = c.createBufferSource();
+            src.buffer = noiseBuffer;
+
+            const filter = c.createBiquadFilter();
+            filter.type = filterType || 'bandpass';
+            filter.frequency.setValueAtTime(filterFreq || 1200, t0);
+            filter.Q.setValueAtTime(1.2, t0);
+
+            const gain = c.createGain();
+            gain.gain.setValueAtTime(0.0001, t0);
+            gain.gain.linearRampToValueAtTime(volume, t0 + 0.005);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t1);
+
+            src.connect(filter);
+            filter.connect(gain);
+            gain.connect(masterGain);
+
+            src.start(t0);
+            src.stop(t1 + 0.01);
+        }
+
+        return {
+            unlock,
+            isMuted() {
+                return muted;
+            },
+            toggleMute() {
+                muted = !muted;
+                writeStorage(STORAGE_KEY_MUTED, muted ? '1' : '0');
+                if (masterGain && audioCtx) {
+                    masterGain.gain.setTargetAtTime(muted ? 0 : 0.65, audioCtx.currentTime, 0.015);
+                }
+                return muted;
+            },
+            playStart() {
+                recordEvent('start');
+                if (!canPlay('start', 120)) return;
+                playTone('triangle', 260, 390, 0.09, 0.24, 0, 2600);
+                playTone('triangle', 390, 520, 0.1, 0.24, 0.07, 3000);
+                playTone('sine', 520, 780, 0.16, 0.2, 0.14);
+            },
+            playLaunch() {
+                recordEvent('launch');
+                if (!canPlay('launch', 80)) return;
+                playTone('sine', 220, 620, 0.14, 0.22, 0);
+                playNoise(0.08, 0.07, 'highpass', 1800, 0);
+            },
+            playPaddleBounce(hit) {
+                recordEvent('paddle');
+                if (!canPlay('paddle', 45)) return;
+                const h = clamp(typeof hit === 'number' ? hit : 0.5, 0, 1);
+                const centerBias = 1 - Math.abs(h - 0.5) * 2;
+                const base = 180 + (1 - centerBias) * 90;
+                playTone('triangle', base, base * 0.72, 0.08, 0.22, 0, 2200);
+                playTone('sine', base * 2, base * 1.35, 0.045, 0.09, 0);
+            },
+            playWallBounce() {
+                recordEvent('wall');
+                if (!canPlay('wall', 45)) return;
+                playTone('square', 320, 190, 0.045, 0.09, 0, 1400);
+            },
+            playBrickArmorHit() {
+                recordEvent('brickArmor');
+                if (!canPlay('brickArmor', 40)) return;
+                playTone('square', 440, 260, 0.055, 0.16, 0, 1800);
+                playNoise(0.045, 0.1, 'bandpass', 2400, 0);
+            },
+            playBrickDestroy(row, rows, comboCount, isPowerup) {
+                recordEvent('brickDestroy');
+                if (!canPlay('brickDestroy', 30)) return;
+                const rTotal = Math.max(1, rows || 5);
+                const rowRatio = 1 - clamp((row || 0) / rTotal, 0, 1);
+                const comboBoost = Math.min(comboCount || 0, 10) * 0.05;
+                const base = (310 + rowRatio * 340) * (1 + comboBoost);
+                playTone(isPowerup ? 'sawtooth' : 'triangle', base, base * 1.18, 0.09, isPowerup ? 0.18 : 0.22, 0, 3200);
+                playTone('sine', base * 1.5, base * 0.9, 0.07, 0.1, 0.015);
+                playNoise(0.055, 0.08, 'bandpass', 1600 + rowRatio * 1400, 0);
+            },
+            playPowerupActivate() {
+                recordEvent('powerupActivate');
+                if (!canPlay('powerupActivate', 120)) return;
+                const notes = [440, 554.37, 659.25, 880];
+                for (let i = 0; i < notes.length; i++) {
+                    playTone('triangle', notes[i], notes[i] * 1.04, 0.11, 0.2, i * 0.055, 3600);
+                }
+            },
+            playPowerupSave() {
+                recordEvent('powerupSave');
+                if (!canPlay('powerupSave', 120)) return;
+                playTone('sine', 280, 680, 0.18, 0.24, 0);
+                playTone('triangle', 560, 840, 0.14, 0.15, 0.08, 3000);
+            },
+            playPowerupExpire() {
+                recordEvent('powerupExpire');
+                if (!canPlay('powerupExpire', 120)) return;
+                playTone('triangle', 520, 260, 0.18, 0.18, 0, 1800);
+                playTone('sine', 340, 170, 0.22, 0.14, 0.08);
+            },
+            playWaveClear(waveNum) {
+                recordEvent('waveClear');
+                if (!canPlay('waveClear', 200)) return;
+                const shift = Math.min((waveNum || 1) - 1, 5) * 18;
+                const notes = [523.25 + shift, 659.25 + shift, 783.99 + shift, 1046.5 + shift];
+                for (let i = 0; i < notes.length; i++) {
+                    playTone('triangle', notes[i], notes[i], 0.13, 0.2, i * 0.075, 4200);
+                }
+            },
+            playLifeLost() {
+                recordEvent('lifeLost');
+                if (!canPlay('lifeLost', 150)) return;
+                playTone('sawtooth', 260, 95, 0.28, 0.22, 0, 1200);
+                playNoise(0.14, 0.12, 'lowpass', 700, 0);
+            },
+            playGameOver() {
+                recordEvent('gameOver');
+                if (!canPlay('gameOver', 200)) return;
+                const notes = [330, 277.18, 220, 164.81];
+                for (let i = 0; i < notes.length; i++) {
+                    playTone('sawtooth', notes[i], notes[i] * 0.94, 0.2, 0.18, i * 0.12, 1400);
+                }
+            },
+            playNewHighScore() {
+                recordEvent('newHighScore');
+                if (!canPlay('newHighScore', 200)) return;
+                const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+                for (let i = 0; i < notes.length; i++) {
+                    playTone('triangle', notes[i], notes[i] * 1.02, 0.16, 0.22, i * 0.09, 4500);
+                }
+            },
+            getState() {
+                return {
+                    contextState: audioCtx ? audioCtx.state : 'uninitialized',
+                    muted,
+                    lastEvent,
+                    counts: { ...counts },
+                };
+            },
+        };
+    })();
+
+    // ============================================================
     // GAME STATE (declared before initial resizeCanvas call)
     // ============================================================
     const STATE = { TITLE: 0, PLAYING: 1, GAME_OVER: 2 };
@@ -66,7 +350,10 @@
     let score = 0;
     let lives = TOTAL_LIVES;
     let wave = 1;
-    let highScore = parseInt(localStorage.getItem('thermalBreakerHighScore'), 10) || 0;
+    let highScore = parseInt(readStorage(STORAGE_KEY_HIGH_SCORE, '0'), 10) || 0;
+    let isNewHighScore = false;
+    let gameOverAt = 0;
+    let comboCount = 0;
 
     // Paddle
     let paddle = { x: 0 };
@@ -98,6 +385,8 @@
     let mouseActive = false;
     let touchActive = false;
     let touchX = 0;
+    let activeTouchId = null;
+    let orientationTimer = null;
 
     // ============================================================
     // CACHED RESOURCES — pre-rendered HiDPI off-screen canvases
@@ -188,7 +477,15 @@
         const hudFontBanner = clamp(Math.round(Math.min(minDim * 0.034, (w - 2 * hudPadX) / 18)), 14, 28);
         const hudTopY = clamp(Math.round(h * 0.018), 8, 18);
         const hudSubY = hudTopY + Math.round(hudFontMain * 1.25);
-        const hudHeight = hudSubY + hudFontSub + clamp(Math.round(h * 0.015), 6, 16);
+        const muteBtnH = Math.max(20, hudFontSub + 6);
+        const muteBtnW = isCompactWidth ? 58 : 74;
+        const muteBtn = {
+            x: hudPadX,
+            y: hudSubY - 3,
+            w: muteBtnW,
+            h: muteBtnH,
+        };
+        const hudHeight = Math.max(hudSubY + hudFontSub, muteBtn.y + muteBtn.h) + clamp(Math.round(h * 0.015), 6, 16);
 
         // Paddle sizing & positioning
         const paddleWidthFrac = clamp(0.165 - (aspect - 1) * 0.055, 0.125, 0.22);
@@ -241,6 +538,7 @@
             hudTopY,
             hudSubY,
             hudHeight,
+            muteBtn,
             paddleW,
             paddleH,
             bottomOffset,
@@ -587,7 +885,7 @@
 
             const curSpd = Math.hypot(ball.vx, ball.vy);
             if (curSpd > 0) {
-                const target = ball.speed * (powerupActive ? 2 : 1);
+                const target = Math.min(ball.speed * (powerupActive ? 2 : 1), layout.ballMaxSpeed * 1.45);
                 ball.vx = (ball.vx / curSpd) * target;
                 ball.vy = (ball.vy / curSpd) * target;
             }
@@ -623,7 +921,13 @@
     window.addEventListener('resize', resizeCanvas);
     window.addEventListener('orientationchange', () => {
         resizeCanvas();
-        setTimeout(resizeCanvas, 150);
+        if (orientationTimer !== null) {
+            clearTimeout(orientationTimer);
+        }
+        orientationTimer = setTimeout(() => {
+            orientationTimer = null;
+            resizeCanvas();
+        }, 150);
     });
     if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', resizeCanvas);
@@ -691,7 +995,10 @@
     // ============================================================
     function spawnParticles(x, y, color, count) {
         const scale = layout ? layout.particleScale : 1;
-        for (let i = 0; i < count; i++) {
+        const available = MAX_PARTICLES - particles.length;
+        if (available <= 0) return;
+        const spawnCount = Math.min(count, available);
+        for (let i = 0; i < spawnCount; i++) {
             const angle = Math.random() * Math.PI * 2;
             const speed = (1 + Math.random() * 4) * scale;
             particles.push({
@@ -725,12 +1032,31 @@
     // ============================================================
     // GAME INIT / RESET
     // ============================================================
+    function checkHighScore() {
+        if (score > highScore) {
+            highScore = score;
+            isNewHighScore = true;
+            writeStorage(STORAGE_KEY_HIGH_SCORE, highScore);
+        }
+    }
+
+    function ensureMinVerticalSpeed(targetSpeed) {
+        const minVy = targetSpeed * 0.22;
+        if (Math.abs(ball.vy) < minVy) {
+            const signY = ball.vy < 0 ? -1 : 1;
+            const signX = ball.vx < 0 ? -1 : 1;
+            ball.vy = signY * minVy;
+            ball.vx = signX * Math.sqrt(Math.max(0, targetSpeed * targetSpeed - ball.vy * ball.vy));
+        }
+    }
+
     function resetBall() {
         ball.x = paddle.x + layout.paddleW / 2;
         ball.y = layout.paddleY - layout.ballR - 1;
         ball.vx = 0;
         ball.vy = 0;
         ball.launched = false;
+        comboCount = 0;
         // 10% permanent speed increase per wave
         ball.baseSpeed = Math.min(
             layout.ballSpeedInit * (1 + (wave - 1) * 0.1),
@@ -740,27 +1066,36 @@
     }
 
     function startGame() {
+        sfx.unlock();
         score = 0;
         lives = TOTAL_LIVES;
         wave = 1;
+        isNewHighScore = false;
+        comboCount = 0;
         powerupActive = false;
         powerupTimer = 0;
         powerupMessage = '';
         powerupMessageTimer = 0;
+        mouseActive = false;
+        touchActive = false;
+        activeTouchId = null;
         paddle.x = layout.w / 2 - layout.paddleW / 2;
         bricks = generateBricks(wave);
         resetBall();
         particles = [];
         gameState = STATE.PLAYING;
+        sfx.playStart();
     }
 
     function launchBall() {
-        if (ball.launched) return;
+        if (gameState !== STATE.PLAYING || ball.launched) return;
+        sfx.unlock();
         ball.launched = true;
         const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.8;
-        const spd = ball.speed * (powerupActive ? 2 : 1);
+        const spd = Math.min(ball.speed * (powerupActive ? 2 : 1), layout.ballMaxSpeed * 1.45);
         ball.vx = Math.cos(angle) * spd;
         ball.vy = Math.sin(angle) * spd;
+        sfx.playLaunch();
     }
 
     // ============================================================
@@ -772,35 +1107,93 @@
         powerupMessage = '⚡ POWERUP FOUND! ⚡';
         powerupMessageTimer = 180; // show for ~3 seconds at 60fps
         spawnParticles(ball.x, ball.y, '#39FF14', 25);
+        sfx.playPowerupActivate();
     }
 
     // ============================================================
     // INPUT HANDLING
     // ============================================================
-    function clientToGameX(clientX) {
+    function clientToGameCoords(clientX, clientY) {
         const rect = canvas.getBoundingClientRect();
-        return rect.width > 0 ? ((clientX - rect.left) / rect.width) * layout.w : layout.w / 2;
+        const x = rect.width > 0 ? ((clientX - rect.left) / rect.width) * layout.w : layout.w / 2;
+        const y = rect.height > 0 ? ((clientY - rect.top) / rect.height) * layout.h : layout.h / 2;
+        return { x, y };
     }
+
+    function isInsideMuteBtn(x, y) {
+        if (!layout || !layout.muteBtn) return false;
+        const b = layout.muteBtn;
+        const pad = 6;
+        return x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad;
+    }
+
+    function isIgnoredStartKey(e) {
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return true;
+        const code = e.code || '';
+        if (
+            code.startsWith('Shift') ||
+            code.startsWith('Control') ||
+            code.startsWith('Alt') ||
+            code.startsWith('Meta') ||
+            code === 'CapsLock' ||
+            code === 'Tab' ||
+            code === 'Escape' ||
+            /^F([1-9]|1[0-2])$/.test(code)
+        ) {
+            return true;
+        }
+        return false;
+    }
+
+    function resetInputs() {
+        for (const k of Object.keys(keys)) {
+            keys[k] = false;
+        }
+        mouseActive = false;
+        touchActive = false;
+        activeTouchId = null;
+        lastTimestamp = 0;
+    }
+
+    window.addEventListener('blur', resetInputs);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            resetInputs();
+        }
+    });
 
     // Keyboard
     document.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'Space' || e.code === 'Enter') {
+            e.preventDefault();
+        }
+
+        sfx.unlock();
+
+        // Global mute toggle — never starts/restarts/launches
+        if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            sfx.toggleMute();
+            return;
+        }
+
         keys[e.code] = true;
 
         if (gameState === STATE.TITLE) {
-            startGame();
+            if (!isIgnoredStartKey(e)) {
+                startGame();
+            }
             return;
         }
 
         if (gameState === STATE.GAME_OVER) {
-            startGame();
+            if (!isIgnoredStartKey(e) && (performance.now() - gameOverAt >= GAME_OVER_COOLDOWN_MS)) {
+                startGame();
+            }
             return;
         }
 
         if (gameState === STATE.PLAYING) {
-            if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'Space' || e.code === 'Enter') {
-                e.preventDefault();
-            }
-            if (e.code === 'Enter' || e.code === 'Space') {
+            if (!e.repeat && (e.code === 'Enter' || e.code === 'Space')) {
                 launchBall();
             }
         }
@@ -812,20 +1205,33 @@
 
     // Mouse
     canvas.addEventListener('mousedown', (e) => {
-        mouseX = clientToGameX(e.clientX);
-        mouseActive = true;
+        if (e.button !== 0) return;
+        sfx.unlock();
+        const pt = clientToGameCoords(e.clientX, e.clientY);
+        mouseX = pt.x;
+
+        if (isInsideMuteBtn(pt.x, pt.y)) {
+            sfx.toggleMute();
+            return;
+        }
 
         if (gameState === STATE.TITLE) {
             startGame();
         } else if (gameState === STATE.GAME_OVER) {
-            startGame();
-        } else if (gameState === STATE.PLAYING && !ball.launched) {
-            launchBall();
+            if (performance.now() - gameOverAt >= GAME_OVER_COOLDOWN_MS) {
+                startGame();
+            }
+        } else if (gameState === STATE.PLAYING) {
+            mouseActive = true;
+            if (!ball.launched) {
+                launchBall();
+            }
         }
     });
 
-    canvas.addEventListener('mousemove', (e) => {
-        mouseX = clientToGameX(e.clientX);
+    window.addEventListener('mousemove', (e) => {
+        const pt = clientToGameCoords(e.clientX, e.clientY);
+        mouseX = pt.x;
     });
 
     window.addEventListener('mouseup', () => {
@@ -835,30 +1241,66 @@
     // Touch
     canvas.addEventListener('touchstart', (e) => {
         e.preventDefault();
-        if (e.touches.length > 0) {
-            touchX = clientToGameX(e.touches[0].clientX);
+        sfx.unlock();
+        if (!e.changedTouches || e.changedTouches.length === 0) return;
+
+        const t = e.changedTouches[0];
+        const pt = clientToGameCoords(t.clientX, t.clientY);
+
+        if (isInsideMuteBtn(pt.x, pt.y)) {
+            sfx.toggleMute();
+            return;
         }
-        touchActive = true;
 
         if (gameState === STATE.TITLE) {
             startGame();
-        } else if (gameState === STATE.GAME_OVER) {
-            startGame();
-        } else if (gameState === STATE.PLAYING && !ball.launched) {
-            launchBall();
+            return;
+        }
+        if (gameState === STATE.GAME_OVER) {
+            if (performance.now() - gameOverAt >= GAME_OVER_COOLDOWN_MS) {
+                startGame();
+            }
+            return;
+        }
+
+        if (gameState === STATE.PLAYING) {
+            if (activeTouchId === null) {
+                activeTouchId = t.identifier;
+                touchX = pt.x;
+                touchActive = true;
+            }
+            if (!ball.launched) {
+                launchBall();
+            }
         }
     }, { passive: false });
 
     canvas.addEventListener('touchmove', (e) => {
         e.preventDefault();
-        if (e.touches.length > 0) {
-            touchX = clientToGameX(e.touches[0].clientX);
+        if (activeTouchId === null) return;
+        for (let i = 0; i < e.touches.length; i++) {
+            const t = e.touches[i];
+            if (t.identifier === activeTouchId) {
+                touchX = clientToGameCoords(t.clientX, t.clientY).x;
+                break;
+            }
         }
     }, { passive: false });
 
     function handleTouchEnd(e) {
         e.preventDefault();
+        if (activeTouchId !== null && e.changedTouches) {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === activeTouchId) {
+                    activeTouchId = null;
+                    break;
+                }
+            }
+        }
         if (!e.touches || e.touches.length === 0) {
+            touchActive = false;
+            activeTouchId = null;
+        } else if (activeTouchId === null) {
             touchActive = false;
         }
     }
@@ -897,7 +1339,7 @@
             const destroyedRatio = totalBricks > 0 ? 1 - (bricksAlive / totalBricks) : 0;
             const speedBoost = 1 + destroyedRatio * 0.3;
             const baseActiveSpeed = Math.min(ball.baseSpeed * speedBoost, layout.ballMaxSpeed);
-            const newSpeed = baseActiveSpeed * (powerupActive ? 2 : 1);
+            const newSpeed = Math.min(baseActiveSpeed * (powerupActive ? 2 : 1), layout.ballMaxSpeed * 1.45);
 
             // Normalize velocity to active speed
             const currentSpeed = Math.hypot(ball.vx, ball.vy);
@@ -908,26 +1350,33 @@
 
             // Sub-step movement to prevent tunneling on large screens or high speeds
             const stepDist = newSpeed * dtScale;
-            const maxStep = Math.max(layout.ballR * 0.75, 4);
+            const maxStep = Math.max(2, Math.min(layout.ballR * 0.5, 5));
             const subSteps = Math.max(1, Math.ceil(stepDist / maxStep));
             const subDt = dtScale / subSteps;
 
             for (let s = 0; s < subSteps; s++) {
+                const prevBallY = ball.y;
                 ball.x += ball.vx * subDt;
                 ball.y += ball.vy * subDt;
 
                 // Wall collisions
                 if (ball.x - layout.ballR <= 0) {
+                    if (ball.vx < 0) sfx.playWallBounce();
                     ball.x = layout.ballR;
                     ball.vx = Math.abs(ball.vx);
+                    ensureMinVerticalSpeed(newSpeed);
                 }
                 if (ball.x + layout.ballR >= layout.w) {
+                    if (ball.vx > 0) sfx.playWallBounce();
                     ball.x = layout.w - layout.ballR;
                     ball.vx = -Math.abs(ball.vx);
+                    ensureMinVerticalSpeed(newSpeed);
                 }
                 if (ball.y - layout.ballR <= 0) {
+                    if (ball.vy < 0) sfx.playWallBounce();
                     ball.y = layout.ballR;
                     ball.vy = Math.abs(ball.vy);
+                    ensureMinVerticalSpeed(newSpeed);
                 }
 
                 // Bottom — lose a life (unless powerup is active)
@@ -936,25 +1385,32 @@
                         powerupMessage = 'POWERUP SAVED YOUR LIFE!';
                         powerupMessageTimer = 120;
                         spawnParticles(ball.x, ball.y, '#39FF14', 20);
+                        sfx.playPowerupSave();
                     } else {
                         lives--;
                         spawnParticles(ball.x, ball.y, C.DARK_RED, 20);
                         if (lives <= 0) {
-                            if (score > highScore) {
-                                highScore = score;
-                                localStorage.setItem('thermalBreakerHighScore', highScore);
-                            }
+                            checkHighScore();
+                            ball.launched = false;
                             gameState = STATE.GAME_OVER;
-                            return;
+                            gameOverAt = performance.now();
+                            if (isNewHighScore) {
+                                sfx.playNewHighScore();
+                            } else {
+                                sfx.playGameOver();
+                            }
+                            break;
                         }
+                        sfx.playLifeLost();
                     }
                     resetBall();
-                    return;
+                    break;
                 }
 
-                // Paddle collision
+                // Paddle collision (prevent under-paddle scoop teleport)
                 if (
                     ball.vy > 0 &&
+                    prevBallY + layout.ballR <= layout.paddleY + Math.max(6, layout.paddleH * 0.5) &&
                     ball.y + layout.ballR >= layout.paddleY &&
                     ball.y + layout.ballR <= layout.paddleY + layout.paddleH + 5 &&
                     ball.x >= paddle.x - layout.ballR &&
@@ -965,62 +1421,117 @@
                     const launchAngle = -Math.PI / 2 + (hit - 0.5) * Math.PI * 0.75;
                     ball.vx = Math.cos(launchAngle) * newSpeed;
                     ball.vy = Math.sin(launchAngle) * newSpeed;
+                    ensureMinVerticalSpeed(newSpeed);
+                    comboCount = 0;
                     spawnParticles(ball.x, ball.y, C.LIGHT_CYAN, 6);
+                    sfx.playPaddleBounce(hit);
                 }
 
-                // Brick collision
+                // Brick collision — circle-vs-AABB, pick closest colliding brick
+                let bestBrick = null;
+                let bestDistSq = Infinity;
+                let bestDx = 0;
+                let bestDy = 0;
+                let bestClosestX = 0;
+                let bestClosestY = 0;
+                const rSq = layout.ballR * layout.ballR;
+
                 for (let i = 0; i < bricks.length; i++) {
                     const b = bricks[i];
                     if (!b.alive) continue;
 
-                    if (
-                        ball.x + layout.ballR > b.x &&
-                        ball.x - layout.ballR < b.x + b.w &&
-                        ball.y + layout.ballR > b.y &&
-                        ball.y - layout.ballR < b.y + b.h
-                    ) {
+                    const closestX = clamp(ball.x, b.x, b.x + b.w);
+                    const closestY = clamp(ball.y, b.y, b.y + b.h);
+                    const dx = ball.x - closestX;
+                    const dy = ball.y - closestY;
+                    const distSq = dx * dx + dy * dy;
+
+                    if (distSq <= rSq && distSq < bestDistSq) {
+                        bestDistSq = distSq;
+                        bestBrick = b;
+                        bestDx = dx;
+                        bestDy = dy;
+                        bestClosestX = closestX;
+                        bestClosestY = closestY;
+                    }
+                }
+
+                if (bestBrick) {
+                    const b = bestBrick;
+                    const eps = 0.05;
+
+                    if (bestDistSq < 1e-6) {
+                        // Ball center is inside brick: push out along min overlap axis
                         const overlapLeft = (ball.x + layout.ballR) - b.x;
                         const overlapRight = (b.x + b.w) - (ball.x - layout.ballR);
                         const overlapTop = (ball.y + layout.ballR) - b.y;
                         const overlapBottom = (b.y + b.h) - (ball.y - layout.ballR);
-
                         const minOverlapX = Math.min(overlapLeft, overlapRight);
                         const minOverlapY = Math.min(overlapTop, overlapBottom);
 
                         if (minOverlapX < minOverlapY) {
-                            ball.vx = -ball.vx;
-                        } else {
-                            ball.vy = -ball.vy;
-                        }
-
-                        b.hp--;
-                        if (b.hp <= 0) {
-                            b.alive = false;
-                            bricksAlive--;
-                            const points = powerupActive ? SCORE_PER_BRICK * 2 : SCORE_PER_BRICK;
-                            score += points;
-                            spawnParticles(b.x + b.w / 2, b.y + b.h / 2, b.color, 12);
-
-                            if (!powerupActive && Math.random() < POWERUP_CHANCE) {
-                                activatePowerup();
+                            if (overlapLeft < overlapRight) {
+                                ball.x = b.x - layout.ballR - eps;
+                                ball.vx = -Math.abs(ball.vx);
+                            } else {
+                                ball.x = b.x + b.w + layout.ballR + eps;
+                                ball.vx = Math.abs(ball.vx);
                             }
                         } else {
-                            spawnParticles(b.x + b.w / 2, b.y + b.h / 2, C.WHITE, 4);
+                            if (overlapTop < overlapBottom) {
+                                ball.y = b.y - layout.ballR - eps;
+                                ball.vy = -Math.abs(ball.vy);
+                            } else {
+                                ball.y = b.y + b.h + layout.ballR + eps;
+                                ball.vy = Math.abs(ball.vy);
+                            }
                         }
-                        break; // One collision per sub-step
+                    } else if (Math.abs(bestDx) > Math.abs(bestDy)) {
+                        const signX = bestDx >= 0 ? 1 : -1;
+                        ball.x = bestClosestX + signX * (layout.ballR + eps);
+                        ball.vx = signX * Math.abs(ball.vx);
+                    } else {
+                        const signY = bestDy >= 0 ? 1 : -1;
+                        ball.y = bestClosestY + signY * (layout.ballR + eps);
+                        ball.vy = signY * Math.abs(ball.vy);
+                    }
+
+                    ensureMinVerticalSpeed(newSpeed);
+
+                    b.hp--;
+                    if (b.hp <= 0) {
+                        b.alive = false;
+                        bricksAlive--;
+                        comboCount++;
+                        const points = powerupActive ? SCORE_PER_BRICK * 2 : SCORE_PER_BRICK;
+                        score += points;
+                        checkHighScore();
+                        spawnParticles(b.x + b.w / 2, b.y + b.h / 2, b.color, 12);
+                        sfx.playBrickDestroy(b.row, brickGrid.rows, comboCount, powerupActive);
+
+                        if (!powerupActive && bricksAlive > 0 && Math.random() < POWERUP_CHANCE) {
+                            activatePowerup();
+                        }
+                    } else {
+                        spawnParticles(b.x + b.w / 2, b.y + b.h / 2, C.WHITE, 4);
+                        sfx.playBrickArmorHit();
                     }
                 }
             }
         }
 
         // --- Check wave complete ---
-        if (bricksAlive <= 0) {
+        if (gameState === STATE.PLAYING && bricksAlive <= 0) {
             score += SCORE_PER_WAVE;
+            checkHighScore();
+            sfx.playWaveClear(wave);
             wave++;
             bricks = generateBricks(wave);
             resetBall();
             powerupActive = false;
             powerupTimer = 0;
+            powerupMessage = '';
+            powerupMessageTimer = 0;
             spawnParticles(layout.w / 2, layout.h / 2, C.YELLOW, 40);
         }
 
@@ -1030,6 +1541,7 @@
             if (powerupTimer <= 0) {
                 powerupActive = false;
                 powerupTimer = 0;
+                sfx.playPowerupExpire();
             }
         }
 
@@ -1096,6 +1608,30 @@
     // ============================================================
     // DRAW FUNCTIONS — HD quality, cached resources
     // ============================================================
+    function drawMuteButton() {
+        if (!layout || !layout.muteBtn) return;
+        const b = layout.muteBtn;
+        const muted = sfx.isMuted();
+        const label = muted ? 'SFX: OFF' : 'SFX: ON';
+        const radius = Math.min(6, b.h / 2);
+
+        ctx.save();
+        ctx.fillStyle = muted ? 'rgba(190, 38, 51, 0.22)' : 'rgba(49, 162, 242, 0.16)';
+        ctx.strokeStyle = muted ? C.DARK_RED : C.LIGHT_BLUE;
+        ctx.lineWidth = 1.25;
+        roundRectPath(b.x, b.y, b.w, b.h, radius);
+        ctx.fill();
+        ctx.stroke();
+
+        const fontSize = fitFontSize(label, Math.max(9, layout.hudFontSub - 2), b.w - 8, 8, true);
+        ctx.font = 'bold ' + fontSize + 'px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = muted ? C.PINK : C.LIGHT_CYAN;
+        ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 0.5);
+        ctx.restore();
+    }
+
     function drawHUD() {
         ctx.textBaseline = 'top';
         ctx.font = 'bold ' + layout.hudFontMain + 'px monospace';
@@ -1115,6 +1651,9 @@
             drawGlowText(livesStr, layout.w - layout.hudPadX, layout.hudTopY, C.DARK_RED, C.DARK_RED, 2);
         }
 
+        // Mute toggle button — left aligned sub-row
+        drawMuteButton();
+
         // High score
         ctx.textAlign = 'right';
         ctx.fillStyle = C.GRAY;
@@ -1125,8 +1664,12 @@
         if (powerupActive) {
             ctx.textAlign = 'center';
             const remaining = Math.ceil(powerupTimer);
-            const activeText = '[ POWERUP ACTIVE: ' + remaining + 's ]';
-            const activeSize = fitFontSize(activeText, layout.hudFontSub, layout.w * 0.56, 10, true);
+            const compact = layout.isCompactWidth || layout.w < 540;
+            const activeText = compact
+                ? '[ PWR: ' + remaining + 's ]'
+                : '[ POWERUP ACTIVE: ' + remaining + 's ]';
+            const maxW = compact ? layout.w * 0.42 : layout.w * 0.56;
+            const activeSize = fitFontSize(activeText, layout.hudFontSub, maxW, 9, true);
             ctx.font = 'bold ' + activeSize + 'px monospace';
             const pulse = 0.7 + Math.sin(Date.now() * 0.01) * 0.3;
             ctx.globalAlpha = pulse;
@@ -1439,6 +1982,7 @@
         }
 
         ctx.textBaseline = 'top';
+        drawMuteButton();
         drawScanlines(dtScale);
     }
 
@@ -1464,7 +2008,7 @@
         const waveText = 'WAVE: ' + wave;
         const waveSize = fitFontSize(waveText, clamp(Math.round(minDim * 0.042), 14, 30), maxTextW, 12, false);
 
-        const isNew = score >= highScore && score > 0;
+        const isNew = isNewHighScore;
         const hiText = isNew ? '★ NEW HIGH SCORE: ' + score + ' ★' : 'HIGH SCORE: ' + highScore;
         const hiPref = clamp(Math.round(minDim * (isNew ? 0.048 : 0.042)), 14, isNew ? 34 : 30);
         const hiSize = fitFontSize(hiText, hiPref, maxTextW, 12, isNew);
@@ -1546,6 +2090,7 @@
         ctx.globalAlpha = 1.0;
 
         ctx.textBaseline = 'top';
+        drawMuteButton();
         drawScanlines(dtScale);
     }
 
@@ -1641,6 +2186,11 @@
                 lives,
                 wave,
                 highScore,
+                isNewHighScore,
+                powerupActive,
+                comboCount,
+                muteBtn: layout && layout.muteBtn ? { ...layout.muteBtn } : null,
+                audio: sfx.getState(),
                 dpr,
                 canvasWidth: canvas.width,
                 canvasHeight: canvas.height,
@@ -1665,7 +2215,7 @@
     let lastTimestamp = 0;
 
     function gameLoop(timestamp) {
-        const dtScale = lastTimestamp ? clamp((timestamp - lastTimestamp) / (1000 / 60), 0.25, 2.5) : 1;
+        const dtScale = lastTimestamp ? clamp((timestamp - lastTimestamp) / (1000 / 60), 0.05, 2.5) : 1;
         lastTimestamp = timestamp;
 
         update(dtScale);

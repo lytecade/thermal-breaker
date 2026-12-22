@@ -5,3 +5,8 @@ __pycache__/
 node_modules/
 test-results/
 playwright-report/
+package.json
+package-lock.json
+blob-report/
+playwright/.cache/
+playwright/.auth/
