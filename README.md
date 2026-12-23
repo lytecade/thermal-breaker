@@ -1,6 +1,6 @@
 # Thermal Breaker
 
-A neon arcade brick-breaker game built with HTML5 Canvas and vanilla JavaScript using the Arne16 color palette.
+A neon arcade brick-breaker game built with HTML5 Canvas and vanilla JavaScript using the Sweetie 16 color palette.
 
 ## Overview
 
@@ -44,3 +44,9 @@ thermal-breaker/
 | Move paddle | `←` / `→` or `A` / `D` | Click & drag / Touch drag |
 | Launch ball | `Enter` or `Space` | Click / Tap |
 | Mute / Unmute SFX | `M` | HUD Mute pill |
+
+## Color Palette
+
+This game strictly uses the **Sweetie 16** palette (16 colors) from [Lospec](https://lospec.com/palette-list/sweetie-16):
+
+`#1a1c2c`, `#5d275d`, `#b13e53`, `#ef7d57`, `#ffcd75`, `#a7f070`, `#38b764`, `#257179`, `#29366f`, `#3b5dc9`, `#41a6f6`, `#73eff7`, `#f4f4f4`, `#94b0c2`, `#566c86`, `#333c57`

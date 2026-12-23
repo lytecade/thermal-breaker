@@ -1,39 +1,40 @@
 /**
  * Thermal Breaker - A Cyberpunk Brick Breaker Game
  * Built with vanilla HTML5 Canvas, no external libraries.
- * Arne16 colorscheme used throughout.
+ * Sweetie 16 colorscheme used strictly throughout.
  */
 
 (function () {
     'use strict';
 
     // ============================================================
-    // ARNE16 COLORSCHEME
+    // SWEETIE 16 COLORSCHEME (strict)
     // ============================================================
     const C = {
-        BLACK:       '#000000',
-        GRAY:        '#9D9D9D',
-        WHITE:       '#FFFFFF',
-        DARK_RED:    '#BE2633',
-        PINK:        '#E06F8B',
-        BROWN:       '#493C2B',
-        DARK_ORANGE: '#A46422',
-        ORANGE:      '#EB8931',
-        YELLOW:      '#F7E26B',
-        DARK_CYAN:   '#2F484E',
-        DARK_GREEN:  '#44891A',
-        LIGHT_GREEN: '#A3CE27',
-        DARK_BLUE:   '#1B2632',
-        BLUE:        '#005784',
-        LIGHT_BLUE:  '#31A2F2',
-        LIGHT_CYAN:  '#B2DCE6',
+        BLACK:       '#1a1c2c',
+        PLUM:        '#5d275d',
+        DARK_RED:    '#b13e53',
+        PINK:        '#ef7d57',
+        ORANGE:      '#ef7d57',
+        YELLOW:      '#ffcd75',
+        LIGHT_GREEN: '#a7f070',
+        DARK_GREEN:  '#38b764',
+        DARK_CYAN:   '#257179',
+        INDIGO:      '#29366f',
+        BLUE:        '#3b5dc9',
+        LIGHT_BLUE:  '#41a6f6',
+        LIGHT_CYAN:  '#73eff7',
+        WHITE:       '#f4f4f4',
+        GRAY:        '#94b0c2',
+        SLATE:       '#566c86',
+        DARK_BLUE:   '#333c57',
     };
 
-    // Brick color rows palette
+    // Thermal-spectrum brick color rows palette (Sweetie 16)
     const BRICK_COLORS = [
-        C.LIGHT_CYAN, C.LIGHT_BLUE, C.BLUE, C.DARK_BLUE,
-        C.LIGHT_GREEN, C.DARK_GREEN, C.DARK_CYAN, C.YELLOW,
-        C.ORANGE, C.DARK_ORANGE, C.BROWN, C.PINK, C.DARK_RED, C.GRAY,
+        C.LIGHT_CYAN, C.LIGHT_BLUE, C.BLUE, C.LIGHT_GREEN,
+        C.DARK_GREEN, C.DARK_CYAN, C.YELLOW, C.ORANGE,
+        C.DARK_RED, C.PLUM, C.GRAY, C.SLATE,
     ];
 
     // ============================================================
@@ -595,8 +596,8 @@
         brickTopHLCanvas = topRes.canvas;
         const bctx1 = topRes.ctx;
         const topHL = bctx1.createLinearGradient(0, 0, 0, bh * 0.5);
-        topHL.addColorStop(0, 'rgba(255, 255, 255, 0.35)');
-        topHL.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        topHL.addColorStop(0, 'rgba(244, 244, 244, 0.35)');
+        topHL.addColorStop(1, 'rgba(244, 244, 244, 0)');
         bctx1.fillStyle = topHL;
         const r1 = Math.min(3, bw / 2, (bh * 0.5) / 2);
         bctx1.beginPath();
@@ -616,8 +617,8 @@
         brickLeftHLCanvas = leftRes.canvas;
         const bctx2 = leftRes.ctx;
         const leftHL = bctx2.createLinearGradient(0, 0, bw * 0.3, 0);
-        leftHL.addColorStop(0, 'rgba(255, 255, 255, 0.15)');
-        leftHL.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        leftHL.addColorStop(0, 'rgba(244, 244, 244, 0.15)');
+        leftHL.addColorStop(1, 'rgba(244, 244, 244, 0)');
         bctx2.fillStyle = leftHL;
         bctx2.fillRect(0, 0, bw * 0.3, bh);
     }
@@ -637,7 +638,7 @@
         const gctx = gridRes.ctx;
         gctx.strokeStyle = C.DARK_BLUE;
         gctx.lineWidth = 0.5;
-        gctx.globalAlpha = 0.12;
+        gctx.globalAlpha = 0.24;
         const gridSize = layout.gridSize;
         for (let x = 0; x <= w; x += gridSize) {
             gctx.beginPath();
@@ -660,8 +661,8 @@
         vctx.translate(w / 2, h / 2);
         vctx.scale(w / 2, h / 2);
         const vignette = vctx.createRadialGradient(0, 0, 0.45, 0, 0, 1.38);
-        vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        vignette.addColorStop(1, 'rgba(0, 0, 0, 0.35)');
+        vignette.addColorStop(0, 'rgba(26, 28, 44, 0)');
+        vignette.addColorStop(1, 'rgba(26, 28, 44, 0.35)');
         vctx.fillStyle = vignette;
         vctx.fillRect(-1, -1, 2, 2);
         vctx.restore();
@@ -684,8 +685,8 @@
         paddleHLCanvas = phlRes.canvas;
         const pctx2 = phlRes.ctx;
         const hlGrad = pctx2.createLinearGradient(0, 0, 0, ph * 0.6);
-        hlGrad.addColorStop(0, 'rgba(255, 255, 255, 0.7)');
-        hlGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        hlGrad.addColorStop(0, 'rgba(244, 244, 244, 0.7)');
+        hlGrad.addColorStop(1, 'rgba(244, 244, 244, 0)');
         const hlW = Math.max(2, pw - 8);
         const hlH = ph * 0.5;
         const cornerR2 = Math.min(Math.max(1, cornerR - 1), hlW / 2, hlH / 2);
@@ -737,8 +738,8 @@
             bc - br * 0.3, bc - br * 0.3, br * 0.1,
             bc, bc, br
         );
-        pwGrad.addColorStop(0, '#39FF14');
-        pwGrad.addColorStop(1, '#1a8a0a');
+        pwGrad.addColorStop(0, C.LIGHT_GREEN);
+        pwGrad.addColorStop(1, C.DARK_GREEN);
         pwctx.fillStyle = pwGrad;
         pwctx.beginPath();
         pwctx.arc(bc, bc, br, 0, Math.PI * 2);
@@ -751,8 +752,8 @@
             bc - br * 0.3, bc - br * 0.3, 0,
             bc - br * 0.3, bc - br * 0.3, br * 0.55
         );
-        hlG.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
-        hlG.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        hlG.addColorStop(0, 'rgba(244, 244, 244, 0.9)');
+        hlG.addColorStop(1, 'rgba(244, 244, 244, 0)');
         hlctx.fillStyle = hlG;
         hlctx.beginPath();
         hlctx.arc(bc, bc, br, 0, Math.PI * 2);
@@ -794,13 +795,13 @@
         const gpctx = bgpRes.ctx;
         for (let i = 4; i >= 1; i--) {
             gpctx.globalAlpha = 0.12 / i;
-            gpctx.fillStyle = '#39FF14';
+            gpctx.fillStyle = C.LIGHT_GREEN;
             gpctx.beginPath();
             gpctx.arc(gc, gc, glowBaseR + i * glowStep, 0, Math.PI * 2);
             gpctx.fill();
         }
         gpctx.globalAlpha = 0.2;
-        gpctx.fillStyle = '#39FF14';
+        gpctx.fillStyle = C.LIGHT_GREEN;
         gpctx.beginPath();
         gpctx.arc(gc, gc, glowBaseR, 0, Math.PI * 2);
         gpctx.fill();
@@ -1106,7 +1107,7 @@
         powerupTimer = POWERUP_DURATION;
         powerupMessage = '⚡ POWERUP FOUND! ⚡';
         powerupMessageTimer = 180; // show for ~3 seconds at 60fps
-        spawnParticles(ball.x, ball.y, '#39FF14', 25);
+        spawnParticles(ball.x, ball.y, C.LIGHT_GREEN, 25);
         sfx.playPowerupActivate();
     }
 
@@ -1384,7 +1385,7 @@
                     if (powerupActive) {
                         powerupMessage = 'POWERUP SAVED YOUR LIFE!';
                         powerupMessageTimer = 120;
-                        spawnParticles(ball.x, ball.y, '#39FF14', 20);
+                        spawnParticles(ball.x, ball.y, C.LIGHT_GREEN, 20);
                         sfx.playPowerupSave();
                     } else {
                         lives--;
@@ -1566,7 +1567,7 @@
         patternCanvas.width = 1;
         patternCanvas.height = 4;
         const pctx = patternCanvas.getContext('2d');
-        pctx.fillStyle = 'rgba(0, 0, 0, 0.04)';
+        pctx.fillStyle = 'rgba(51, 60, 87, 0.06)';
         pctx.fillRect(0, 0, 1, 1);
         return ctx.createPattern(patternCanvas, 'repeat');
     }
@@ -1616,7 +1617,7 @@
         const radius = Math.min(6, b.h / 2);
 
         ctx.save();
-        ctx.fillStyle = muted ? 'rgba(190, 38, 51, 0.22)' : 'rgba(49, 162, 242, 0.16)';
+        ctx.fillStyle = muted ? 'rgba(177, 62, 83, 0.22)' : 'rgba(65, 166, 246, 0.16)';
         ctx.strokeStyle = muted ? C.DARK_RED : C.LIGHT_BLUE;
         ctx.lineWidth = 1.25;
         roundRectPath(b.x, b.y, b.w, b.h, radius);
@@ -1648,7 +1649,7 @@
         ctx.textAlign = 'right';
         const livesStr = Array(Math.max(0, lives)).fill('♦').join(' ');
         if (livesStr) {
-            drawGlowText(livesStr, layout.w - layout.hudPadX, layout.hudTopY, C.DARK_RED, C.DARK_RED, 2);
+            drawGlowText(livesStr, layout.w - layout.hudPadX, layout.hudTopY, C.DARK_RED, C.ORANGE, 2);
         }
 
         // Mute toggle button — left aligned sub-row
@@ -1673,7 +1674,7 @@
             ctx.font = 'bold ' + activeSize + 'px monospace';
             const pulse = 0.7 + Math.sin(Date.now() * 0.01) * 0.3;
             ctx.globalAlpha = pulse;
-            drawGlowText(activeText, layout.w / 2, layout.hudSubY, '#39FF14', '#39FF14', 3);
+            drawGlowText(activeText, layout.w / 2, layout.hudSubY, C.LIGHT_GREEN, C.LIGHT_GREEN, 3);
             ctx.globalAlpha = 1.0;
         }
 
@@ -1692,7 +1693,7 @@
             const msgAlpha = Math.min(1, powerupMessageTimer / 30);
             ctx.globalAlpha = msgAlpha;
             const openY = (layout.brickTop + layout.brickZoneMaxH + layout.paddleY) / 2;
-            drawGlowText(powerupMessage, layout.w / 2, openY, '#39FF14', '#39FF14', 4);
+            drawGlowText(powerupMessage, layout.w / 2, openY, C.LIGHT_GREEN, C.LIGHT_GREEN, 4);
             ctx.globalAlpha = 1.0;
             ctx.textBaseline = 'top';
         }
@@ -1812,14 +1813,14 @@
             ctx.drawImage(brickLeftHLCanvas, b.x, b.y, brickLeftHLSize.w, brickLeftHLSize.h);
 
             // Neon edge
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+            ctx.strokeStyle = 'rgba(244, 244, 244, 0.2)';
             ctx.lineWidth = 0.5;
             roundRectPath(b.x, b.y, b.w, b.h, brickCornerR);
             ctx.stroke();
 
             // Damage crack effect
             if (hpRatio < 1 && hpRatio > 0) {
-                ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.strokeStyle = 'rgba(26, 28, 44, 0.65)';
                 ctx.lineWidth = 1.2;
                 ctx.lineCap = 'round';
                 ctx.beginPath();
@@ -1901,8 +1902,8 @@
         const glowY = (cyberY + breakerY) / 2;
         const glowR = minDim * 0.42;
         const bgGlow = ctx.createRadialGradient(w / 2, glowY, glowR * 0.12, w / 2, glowY, glowR);
-        bgGlow.addColorStop(0, 'rgba(49, 162, 242, 0.08)');
-        bgGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        bgGlow.addColorStop(0, 'rgba(65, 166, 246, 0.1)');
+        bgGlow.addColorStop(1, 'rgba(26, 28, 44, 0)');
         ctx.fillStyle = bgGlow;
         ctx.fillRect(0, 0, w, h);
 
@@ -2024,8 +2025,8 @@
         // Ambient red glow
         const glowR = minDim * 0.35;
         const bgGlow = ctx.createRadialGradient(w / 2, titleY, glowR * 0.1, w / 2, titleY, glowR);
-        bgGlow.addColorStop(0, 'rgba(190, 38, 51, 0.1)');
-        bgGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        bgGlow.addColorStop(0, 'rgba(177, 62, 83, 0.12)');
+        bgGlow.addColorStop(1, 'rgba(26, 28, 44, 0)');
         ctx.fillStyle = bgGlow;
         ctx.fillRect(0, 0, w, h);
 
@@ -2039,8 +2040,8 @@
         // "GAME OVER" with layered glow
         ctx.font = 'bold ' + titleSize + 'px monospace';
         for (let i = 4; i >= 1; i--) {
-            ctx.globalAlpha = 0.06 / i;
-            ctx.fillStyle = C.DARK_RED;
+            ctx.globalAlpha = 0.08 / i;
+            ctx.fillStyle = C.ORANGE;
             ctx.fillText(titleText, w / 2 + gx + (Math.random() - 0.5) * i * 2, titleY + (Math.random() - 0.5) * i);
         }
         ctx.globalAlpha = 1.0;
